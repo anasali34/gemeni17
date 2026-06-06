@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ckb" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>سیستەمی دکتۆر ئایتی - کۆتایی</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>body { background-color: #e9ecef; font-family: Tahoma; }</style>
+</head>
+<body class="p-4">
+
+<div id="login-section" class="container" style="max-width:400px;">
+    <div class="card p-4 text-center">
+        <h3>چوونەژوورەوە</h3>
+        <input type="text" id="user" class="form-control mb-2" placeholder="بەکارهێنەر">
+        <input type="password" id="pass" class="form-control mb-2" placeholder="پاسۆرد">
+        <button class="btn btn-primary w-100" onclick="login()">چوونەژوورەوە</button>
+    </div>
+</div>
+
+<div id="main-app" class="d-none container">
+    <div class="mb-4 text-center">
+        <button class="btn btn-primary" onclick="show('sales-sec')">فرۆشتن</button>
+        <button class="btn btn-secondary" onclick="show('stock-sec')">لیست و گەڕان</button>
+        <button id="admin-tab" class="btn btn-warning d-none" onclick="show('admin-sec')">بەڕێوەبردن</button>
+        <button id="debt-tab" class="btn btn-danger d-none" onclick="show('debt-sec')">قەرزداران</button>
+        <button id="report-tab" class="btn btn-info d-none" onclick="show('report-sec')">مێژوو</button>
+    </div>
+    
+    <div id="sales-sec" class="card p-3">
+        <h5>فرۆشتنی نوێ</h5>
+        <input type="text" id="searchSales" class="form-control mb-2" placeholder="گەڕان بەدوای کاڵا..." oninput="filterList()">
+        <select id="itemList" class="form-control mb-2" onchange="updateCalc()"></select>
+        <p class="text-secondary">نرخ: <span id="itemPrice" class="fw-bold">0</span> | بەردەست: <span id="itemStock" class="fw-bold">0</span></p>
+        <input type="number" id="sellQty" class="form-control mb-2" placeholder="ژمارەی دانە" oninput="updateCalc()">
+        <input type="text" id="notes" class="form-control mb-2" placeholder="تێبینی">
+        <h5 class="text-success">کۆی گشتی: <span id="totalPrice">0</span></h5>
+        <select id="saleType" class="form-control mb-2"><option value="نەقد">نەقد</option><option value="قەرز">قەرز</option></select>
+        <input type="text" id="cName" class="form-control mb-2" placeholder="ناوی کڕیار">
+        <button class="btn btn-success w-100" onclick="sell()">تۆمارکردن و وەسڵی PDF</button>
+    </div>
+
+    <div id="stock-sec" class="card p-3 d-none">
+        <h4>لیستی کاڵاکان</h4>
+        <table class="table"><tbody id="stockTable"></tbody></table>
+    </div>
+
+    <div id="admin-sec" class="card p-3 d-none">
+        <h4>بەڕێوەبردنی کۆگا</h4>
+        <input type="text" id="pName" class="form-control mb-1" placeholder="ناو">
+        <input type="number" id="pPrice" class="form-control mb-1" placeholder="نرخ">
+        <input type="number" id="pQty" class="form-control mb-1" placeholder="ژمارە">
+        <select id="pCat" class="form-control mb-2"><option value="مۆبایل">مۆبایل</option><option value="ئێکسسوارات">ئێکسسوارات</option></select>
+        <button class="btn btn-success w-100" onclick="addProduct()">زیادکردنی کاڵا</button>
+        <button class="btn btn-danger w-100 mt-2" onclick="clearHistory()">سڕینەوەی مێژوو</button>
+    </div>
+
+    <div id="debt-sec" class="card p-3 d-none">
+        <h4>قەرزداران</h4>
+        <table class="table"><tbody id="debtTable"></tbody></table>
+    </div>
+
+    <div id="report-sec" class="card p-3 d-none">
+        <h4>کۆی داهاتی نەقد: <span id="totalIncome">0</span>$</h4>
+        <table class="table"><tbody id="historyTable"></tbody></table>
+    </div>
+</div>
+
+<script>
+    let products = JSON.parse(localStorage.getItem('products')) || [];
+    let debts = JSON.parse(localStorage.getItem('debts')) || [];
+    let history = JSON.parse(localStorage.getItem('history')) || [];
+
+    function login() {
+        let u = document.getElementById('user').value;
+        if((u === "mustafa" || u === "staff") && document.getElementById('pass').value === "123") {
+            document.getElementById('login-section').classList.add('d-none');
+            document.getElementById('main-app').classList.remove('d-none');
+            if(u === "mustafa") {
+                document.getElementById('admin-tab').classList.remove('d-none');
+                document.getElementById('debt-tab').classList.remove('d-none');
+                document.getElementById('report-tab').classList.remove('d-none');
+            }
+            render();
+        } else alert("زانیاری هەڵەیە!");
+    }
+
+    function updateCalc() {
+        let p = products.find(i => i.name === document.getElementById('itemList').value);
+        if(p) {
+            let q = document.getElementById('sellQty').value || 0;
+            document.getElementById('itemPrice').innerText = p.price;
+            document.getElementById('itemStock').innerText = p.qty;
+            document.getElementById('totalPrice').innerText = p.price * q;
+        }
+    }
+
+    function filterList() {
+        let val = document.getElementById('searchSales').value.toLowerCase();
+        document.getElementById('itemList').innerHTML = products.filter(p => p.name.toLowerCase().includes(val)).map(p => `<option>${p.name}</option>`).join('');
+    }
+
+    function addProduct() {
+        products.push({name: document.getElementById('pName').value, price: document.getElementById('pPrice').value, qty: parseInt(document.getElementById('pQty').value), cat: document.getElementById('pCat').value});
+        localStorage.setItem('products', JSON.stringify(products)); render();
+    }
+
+    function sell() {
+        let p = products.find(i => i.name === document.getElementById('itemList').value);
+        let q = parseInt(document.getElementById('sellQty').value);
+        if(!p || q > p.qty) return alert("کێشە لە کۆگا!");
+        p.qty -= q;
+        let record = {cName: document.getElementById('cName').value, item: p.name, total: p.price * q, type: document.getElementById('saleType').value, time: new Date().toLocaleString()};
+        history.push(record);
+        if(record.type === 'قەرز') debts.push(record);
+        localStorage.setItem('products', JSON.stringify(products));
+        localStorage.setItem('history', JSON.stringify(history));
+        localStorage.setItem('debts', JSON.stringify(debts));
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        doc.text("Dr. IT Receipt", 10, 10);
+        doc.text("Item: " + p.name + " | Qty: " + q + " | Total: " + record.total, 10, 20);
+        doc.save("wesl.pdf");
+        render(); alert("سەرکەوتوو بوو!");
+    }
+
+    function render() {
+        document.getElementById('itemList').innerHTML = products.map(p => `<option>${p.name}</option>`).join('');
+        document.getElementById('stockTable').innerHTML = products.map(p => `<tr><td>${p.name}</td><td>${p.qty} دانە</td><td class='${p.qty < 5 ? "text-danger fw-bold" : ""}'>${p.qty < 5 ? "کەمە!" : "باشە"}</td></tr>`).join('');
+        document.getElementById('historyTable').innerHTML = history.map(h => `<tr><td>${h.item}</td><td>${h.total}$</td><td>${h.time}</td></tr>`).join('');
+        document.getElementById('totalIncome').innerText = history.filter(h => h.type === 'نەقد').reduce((a, b) => a + parseInt(b.total), 0);
+        document.getElementById('debtTable').innerHTML = debts.map((d, i) => `<tr><td>${d.cName}</td><td>${d.item}</td><td>${d.total}$</td><td><button class='btn btn-success btn-sm' onclick='debts.splice(${i},1);localStorage.setItem("debts",JSON.stringify(debts));render()'>پارەی دا</button></td></tr>`).join('');
+    }
+
+    function clearHistory() { history = []; localStorage.setItem('history', JSON.stringify(history)); render(); }
+    function show(id) { ['sales-sec', 'stock-sec', 'admin-sec', 'debt-sec', 'report-sec'].forEach(s => document.getElementById(s).classList.add('d-none')); document.getElementById(id).classList.remove('d-none'); }
+</script>
+</body>
+</html>
